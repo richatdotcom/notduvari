@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DUVAR</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: "Courier New", Courier, monospace;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        header {
+            width: 100%;
+            max-width: 700px;
+            text-align: center;
+            padding-bottom: 16px;
+            margin-bottom: 24px;
+            border-bottom: 1px solid #333333;
+        }
+
+        h1 {
+            font-size: 2rem;
+            letter-spacing: 6px;
+            font-weight: normal;
+        }
+
+        .input-container {
+            width: 100%;
+            max-width: 700px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 30px;
+        }
+
+        input, textarea {
+            background-color: #000000;
+            color: #ffffff;
+            border: 1px solid #555555;
+            padding: 12px;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 16px;
+            outline: none;
+            width: 100%;
+        }
+
+        input:focus, textarea:focus {
+            border-color: #ffffff;
+        }
+
+        textarea {
+            resize: vertical;
+            min-height: 80px;
+        }
+
+        button {
+            background-color: #000000;
+            color: #ffffff;
+            border: 1px solid #ffffff;
+            padding: 12px;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 16px;
+            cursor: pointer;
+            letter-spacing: 2px;
+            transition: background-color 0.2s, color 0.2s;
+        }
+
+        button:hover {
+            background-color: #ffffff;
+            color: #000000;
+        }
+
+        button:active {
+            opacity: 0.7;
+        }
+
+        #wall {
+            width: 100%;
+            max-width: 700px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .note {
+            border: 1px solid #333333;
+            padding: 14px;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+
+        .note-header {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.85rem;
+            color: #aaaaaa;
+            margin-bottom: 8px;
+            border-bottom: 1px solid #222222;
+            padding-bottom: 4px;
+        }
+
+        .note-author {
+            color: #ffffff;
+            font-weight: bold;
+        }
+
+        .note-text {
+            font-size: 1rem;
+            line-height: 1.5;
+        }
+
+        .status {
+            text-align: center;
+            color: #777777;
+            font-size: 0.9rem;
+            margin-top: 20px;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                padding: 15px;
+            }
+            h1 {
+                font-size: 1.6rem;
+                letter-spacing: 4px;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>DUVAR</h1>
+    </header>
+
+    <div class="input-container">
+        <input type="text" id="authorInput" placeholder="İsim (isteğe bağlı)" maxlength="30">
+        <textarea id="noteInput" placeholder="Duvara bir not bırak..."></textarea>
+        <button id="postBtn">YAZ</button>
+    </div>
+
+    <div id="wall">
+        <div class="status" id="statusMsg">Yükleniyor...</div>
+    </div>
+
+    <script>
+        const DB_URL = "https://duvar-d5cfb-default-rtdb.firebaseio.com/duvar_notlari.json";
+
+        const authorInput = document.getElementById("authorInput");
+        const noteInput = document.getElementById("noteInput");
+        const postBtn = document.getElementById("postBtn");
+        const wall = document.getElementById("wall");
+        const statusMsg = document.getElementById("statusMsg");
+
+        let lastSignature = "";
+
+        function escapeHTML(str) {
+            return String(str)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#039;");
+        }
+
+        function renderNotes(data) {
+            if (!data) {
+                wall.innerHTML = '<div class="status">Henüz not yok. İlk notu siz yazın.</div>';
+                return;
+            }
+
+            const notes = Object.entries(data)
+                .map(([id, item]) => ({ id, ...item }))
+                .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))
+                .slice(0, 100);
+
+            wall.innerHTML = notes.map((note) => `
+                <div class="note">
+                    <div class="note-header">
+                        <span class="note-author">${escapeHTML(note.author || "Anonim")}</span>
+                        <span>${escapeHTML(note.time || "")}</span>
+                    </div>
+                    <div class="note-text">${escapeHTML(note.text || "")}</div>
+                </div>
+            `).join("");
+        }
+
+        async function loadNotes() {
+            try {
+                const res = await fetch(DB_URL);
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                const data = await res.json();
+                const signature = JSON.stringify(data);
+                if (signature !== lastSignature) {
+                    lastSignature = signature;
+                    renderNotes(data);
+                }
+            } catch (err) {
+                if (statusMsg) {
+                    statusMsg.textContent = "Bağlantı hatası: " + err.message;
+                }
+            }
+        }
+
+        async function sendNote() {
+            const text = noteInput.value.trim();
+            const author = authorInput.value.trim() || "Anonim";
+            if (!text) return;
+
+            const now = new Date();
+            const timeStr = now.toLocaleString("tr-TR", {
+                day: "2-digit",
+                month: "2-digit",
+                year: "numeric",
+                hour: "2-digit",
+                minute: "2-digit"
+            });
+
+            postBtn.disabled = true;
+            try {
+                const res = await fetch(DB_URL, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
+                        author,
+                        text,
+                        time: timeStr,
+                        timestamp: Date.now()
+                    })
+                });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                noteInput.value = "";
+                await loadNotes();
+            } catch (err) {
+                alert("Gönderilirken hata oluştu: " + err.message);
+            } finally {
+                postBtn.disabled = false;
+            }
+        }
+
+        postBtn.addEventListener("click", sendNote);
+        noteInput.addEventListener("keydown", (e) => {
+            if (e.ctrlKey && e.key === "Enter") sendNote();
+        });
+
+        loadNotes();
+        setInterval(loadNotes, 3000);
+    </script>
+</body>
+</html>
