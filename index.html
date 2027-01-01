@@ -35,6 +35,8 @@
             font-size: 2rem;
             letter-spacing: 6px;
             font-weight: normal;
+            cursor: default;
+            user-select: none;
         }
 
         .input-container {
@@ -99,10 +101,33 @@
             white-space: pre-wrap;
         }
 
+        .note-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+
         .note-time {
             font-size: 0.8rem;
             color: #888888;
-            margin-bottom: 8px;
+        }
+
+        .delete-btn {
+            background: transparent;
+            color: #888888;
+            border: 1px solid #444444;
+            padding: 2px 7px;
+            font-size: 0.85rem;
+            line-height: 1;
+            letter-spacing: 0;
+            cursor: pointer;
+        }
+
+        .delete-btn:hover {
+            background-color: #ffffff;
+            color: #000000;
+            border-color: #ffffff;
         }
 
         .note-text {
@@ -131,7 +156,7 @@
 <body>
 
     <header>
-        <h1>DUVAR</h1>
+        <h1 id="wallTitle">DUVAR</h1>
     </header>
 
     <div class="input-container">
@@ -144,14 +169,21 @@
     </div>
 
     <script>
-        const DB_URL = "https://duvar-d5cfb-default-rtdb.firebaseio.com/duvar_notlari.json";
+        const BASE_URL = "https://duvar-d5cfb-default-rtdb.firebaseio.com/duvar_notlari";
+        const DB_URL = `${BASE_URL}.json`;
+        const ADMIN_SIFRE = "8008";
 
+        const wallTitle = document.getElementById("wallTitle");
         const noteInput = document.getElementById("noteInput");
         const postBtn = document.getElementById("postBtn");
         const wall = document.getElementById("wall");
         const statusMsg = document.getElementById("statusMsg");
 
         let lastSignature = "";
+        let lastData = null;
+        let isAdmin = sessionStorage.getItem("duvar_admin") === "1";
+        let titleClicks = 0;
+        let clickTimer = null;
 
         function escapeHTML(str) {
             return String(str)
@@ -162,7 +194,37 @@
                 .replace(/'/g, "&#039;");
         }
 
+        function unlockAdmin() {
+            if (isAdmin) {
+                isAdmin = false;
+                sessionStorage.removeItem("duvar_admin");
+                renderNotes(lastData);
+                return;
+            }
+            const pass = prompt("Şifre:");
+            if (pass === ADMIN_SIFRE) {
+                isAdmin = true;
+                sessionStorage.setItem("duvar_admin", "1");
+                renderNotes(lastData);
+            }
+        }
+
+        wallTitle.addEventListener("click", () => {
+            titleClicks++;
+            clearTimeout(clickTimer);
+            clickTimer = setTimeout(() => { titleClicks = 0; }, 1200);
+            if (titleClicks >= 5) {
+                titleClicks = 0;
+                unlockAdmin();
+            }
+        });
+
+        if (window.location.search.includes("admin") && !isAdmin) {
+            unlockAdmin();
+        }
+
         function renderNotes(data) {
+            lastData = data;
             if (!data) {
                 wall.innerHTML = '<div class="status">Henüz bir şey yazılmamış.</div>';
                 return;
@@ -175,11 +237,28 @@
 
             wall.innerHTML = notes.map((note) => `
                 <div class="note">
-                    <div class="note-time">${escapeHTML(note.time || "")}</div>
+                    <div class="note-header">
+                        <span class="note-time">${escapeHTML(note.time || "")}</span>
+                        ${isAdmin ? `<button class="delete-btn" onclick="deleteNote('${escapeHTML(note.id)}')" title="Sil">×</button>` : ""}
+                    </div>
                     <div class="note-text">${escapeHTML(note.text || "")}</div>
                 </div>
             `).join("");
         }
+
+        window.deleteNote = async function(id) {
+            if (!isAdmin) return;
+            try {
+                const res = await fetch(`${BASE_URL}/${id}.json`, {
+                    method: "DELETE"
+                });
+                if (!res.ok) throw new Error("HTTP " + res.status);
+                lastSignature = "";
+                await loadNotes();
+            } catch (err) {
+                alert("Silinirken hata oluştu: " + err.message);
+            }
+        };
 
         async function loadNotes() {
             try {
