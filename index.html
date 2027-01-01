@@ -46,7 +46,7 @@
             margin-bottom: 30px;
         }
 
-        input, textarea {
+        textarea {
             background-color: #000000;
             color: #ffffff;
             border: 1px solid #555555;
@@ -55,15 +55,12 @@
             font-size: 16px;
             outline: none;
             width: 100%;
-        }
-
-        input:focus, textarea:focus {
-            border-color: #ffffff;
-        }
-
-        textarea {
             resize: vertical;
             min-height: 80px;
+        }
+
+        textarea:focus {
+            border-color: #ffffff;
         }
 
         button {
@@ -102,19 +99,10 @@
             white-space: pre-wrap;
         }
 
-        .note-header {
-            display: flex;
-            justify-content: space-between;
-            font-size: 0.85rem;
-            color: #aaaaaa;
+        .note-time {
+            font-size: 0.8rem;
+            color: #888888;
             margin-bottom: 8px;
-            border-bottom: 1px solid #222222;
-            padding-bottom: 4px;
-        }
-
-        .note-author {
-            color: #ffffff;
-            font-weight: bold;
         }
 
         .note-text {
@@ -147,8 +135,7 @@
     </header>
 
     <div class="input-container">
-        <input type="text" id="authorInput" placeholder="İsim (isteğe bağlı)" maxlength="30">
-        <textarea id="noteInput" placeholder="Duvara bir not bırak..."></textarea>
+        <textarea id="noteInput" placeholder="Bir şeyler yaz..."></textarea>
         <button id="postBtn">YAZ</button>
     </div>
 
@@ -159,7 +146,6 @@
     <script>
         const DB_URL = "https://duvar-d5cfb-default-rtdb.firebaseio.com/duvar_notlari.json";
 
-        const authorInput = document.getElementById("authorInput");
         const noteInput = document.getElementById("noteInput");
         const postBtn = document.getElementById("postBtn");
         const wall = document.getElementById("wall");
@@ -178,7 +164,7 @@
 
         function renderNotes(data) {
             if (!data) {
-                wall.innerHTML = '<div class="status">Henüz not yok. İlk notu siz yazın.</div>';
+                wall.innerHTML = '<div class="status">Henüz bir şey yazılmamış.</div>';
                 return;
             }
 
@@ -189,10 +175,7 @@
 
             wall.innerHTML = notes.map((note) => `
                 <div class="note">
-                    <div class="note-header">
-                        <span class="note-author">${escapeHTML(note.author || "Anonim")}</span>
-                        <span>${escapeHTML(note.time || "")}</span>
-                    </div>
+                    <div class="note-time">${escapeHTML(note.time || "")}</div>
                     <div class="note-text">${escapeHTML(note.text || "")}</div>
                 </div>
             `).join("");
@@ -217,7 +200,6 @@
 
         async function sendNote() {
             const text = noteInput.value.trim();
-            const author = authorInput.value.trim() || "Anonim";
             if (!text) return;
 
             const now = new Date();
@@ -235,7 +217,6 @@
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({
-                        author,
                         text,
                         time: timeStr,
                         timestamp: Date.now()
